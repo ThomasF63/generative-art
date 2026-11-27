@@ -9,7 +9,7 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 // opts.inside(x, y, r) : refuse un candidat (pour contenir les disques dans une forme) ; opts.area : surface à remplir.
 export function field(p, width, height, rng, opts = {}) {
   const scale = Math.min(width, height) / 900;
-  const rMax = Math.max(1.5, p.largest * scale), rMin = Math.max(0.9, rMax / Math.max(1, p.etendue));
+  const rMax = Math.max(1.5, p.largest * scale), rMin = Math.min(rMax, Math.max(0.9, rMax / Math.max(1, p.etendue), (p.rmin || 0) * scale));
   const span = Math.log(rMax / rMin), gamma = Math.pow(2, -2.2 * p.biais);
   const gapBase = Math.max(0.8, scale * (0.8 + 7 * p.ecart)), gapRel = 0.4 * p.ecart;
   const gapFor = (a, b) => gapBase + gapRel * Math.min(a, b);
@@ -138,10 +138,11 @@ export function outline(c, p) {
 export default {
   id: 'agregats',
   name: 'Agrégats',
-  equation: 'rayon : r = r_min·(r_max/r_min)^(u^γ),  γ = 2^(−2,2·biais),  u uniforme sur [0,1]\npose du plus gros au plus petit, bords séparés d\'au moins e₀ + e·min(r₁, r₂)',
+  equation: 'rayon : r = r_min·(r_max/r_min)^(u^γ),  r_min = max(r_max/étendue, plancher),  γ = 2^(−2,2·biais),  u uniforme sur [0,1]\npose du plus gros au plus petit, bords séparés d\'au moins e₀ + e·min(r₁, r₂)',
   params: [
     { k: 'largest', l: 'Plus gros rayon', min: 6, max: 260, step: 1, v: 95 },
     { k: 'etendue', l: 'Étendue des tailles (gros ÷ petit)', min: 1, max: 60, step: 0.5, v: 16 },
+    { k: 'rmin', l: 'Plus petit rayon (0 = selon l\'étendue)', min: 0, max: 60, step: 0.5, v: 0 },
     { k: 'biais', l: 'Biais (petits ← → gros)', min: -1, max: 1, step: 0.01, v: 0 },
     { k: 'remplissage', l: 'Remplissage', min: 0.05, max: 0.8, step: 0.01, v: 0.6 },
     { k: 'ecart', l: 'Écart entre bords', min: 0, max: 1, step: 0.01, v: 0.25 },
