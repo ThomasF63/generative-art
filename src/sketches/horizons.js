@@ -18,10 +18,9 @@ export default {
     { k: 'harm', l: 'Harmoniques (limites accidentées)', min: 1, max: 6, step: 1, v: 3 },
     { k: 'epaisseur', l: 'Épaisseurs inégales', min: 0, max: 1, step: 0.05, v: 0.5 },
     { k: 'ciel', l: 'Surface libre (ciel)', min: 0, max: 0.5, step: 0.01, v: 0.12 },
-    { k: 'largest', l: 'Plus gros rayon', min: 6, max: 200, step: 1, v: 55 },
+    { k: 'rayonMin', l: 'Rayon min', min: 1, max: 200, step: 0.1, v: 55 / 9, pair: 'Rayons de base (min – max)' },
+    { k: 'largest', l: 'Rayon max', min: 1, max: 200, step: 0.1, v: 55, pair: 'Rayons de base (min – max)' },
     { k: 'gradient', l: 'Taille avec la profondeur (fin ← → grossier)', min: -1, max: 1, step: 0.05, v: 0.6 },
-    { k: 'etendue', l: 'Étendue des tailles', min: 1, max: 40, step: 0.5, v: 9 },
-    { k: 'rmin', l: 'Plus petit rayon (0 = selon l\'étendue)', min: 0, max: 60, step: 0.5, v: 0 },
     { k: 'remplissage', l: 'Remplissage', min: 0.05, max: 0.8, step: 0.01, v: 0.58 },
     { k: 'ecart', l: 'Écart entre bords', min: 0, max: 1, step: 0.01, v: 0.25 },
     { k: 'imbrication', l: 'Imbrication', min: 0, max: 1, step: 0.01, v: 0.7 },
@@ -35,6 +34,12 @@ export default {
     { k: 'fond', l: 'Horizons à fond coloré', min: 0, max: 1, step: 0.05, v: 0.7 },
     { k: 'marge', l: 'Marge', min: 0, max: 0.2, step: 0.01, v: 0.07 },
   ],
+  // Anciennes pièces (plus gros rayon + étendue + plancher) converties en rayon min / rayon max.
+  migrate(s) {
+    if (!s || s.rayonMin != null || (s.etendue == null && s.rmin == null && s.largest == null)) return s;
+    const { etendue, rmin, ...rest } = s, L = s.largest ?? 55;
+    return { ...rest, largest: L, rayonMin: Math.min(L, Math.max(L / (etendue ?? 9), rmin ?? 0, 1)) };
+  },
   draw(G, p) {
     const { ctx, w, h, rng } = G;
     G.bg();
@@ -66,8 +71,7 @@ export default {
       const t = N > 1 ? i / (N - 1) : 0.5;
       const q = {
         largest: clamp(p.largest * Math.pow(2, p.gradient * (2 * t - 1) * 1.3) * Math.exp(0.35 * v * g()), 4, 260),
-        etendue: clamp(p.etendue * Math.exp(0.6 * v * g()), 1, 60),
-        rmin: p.rmin,
+        etendue: clamp((p.largest / Math.min(p.rayonMin, p.largest)) * Math.exp(0.6 * v * g()), 1, 60),
         biais: clamp(0.5 * v * g(), -1, 1),
         remplissage: clamp(p.remplissage * (1 + 0.25 * v * g()), 0.05, 0.8),
         ecart: clamp(p.ecart * (1 + 0.5 * v * g()), 0, 1),

@@ -138,11 +138,10 @@ export function outline(c, p) {
 export default {
   id: 'agregats',
   name: 'Agrégats',
-  equation: 'rayon : r = r_min·(r_max/r_min)^(u^γ),  r_min = max(r_max/étendue, plancher),  γ = 2^(−2,2·biais),  u uniforme sur [0,1]\npose du plus gros au plus petit, bords séparés d\'au moins e₀ + e·min(r₁, r₂)',
+  equation: 'rayon : r = r_min·(r_max/r_min)^(u^γ),  γ = 2^(−2,2·biais),  u uniforme sur [0,1]\npose du plus gros au plus petit, bords séparés d\'au moins e₀ + e·min(r₁, r₂)',
   params: [
-    { k: 'largest', l: 'Plus gros rayon', min: 6, max: 260, step: 1, v: 95 },
-    { k: 'etendue', l: 'Étendue des tailles (gros ÷ petit)', min: 1, max: 60, step: 0.5, v: 16 },
-    { k: 'rmin', l: 'Plus petit rayon (0 = selon l\'étendue)', min: 0, max: 60, step: 0.5, v: 0 },
+    { k: 'rayonMin', l: 'Rayon min', min: 1, max: 260, step: 0.1, v: 5.9375, pair: 'Rayons (min – max)' },
+    { k: 'largest', l: 'Rayon max', min: 1, max: 260, step: 0.1, v: 95, pair: 'Rayons (min – max)' },
     { k: 'biais', l: 'Biais (petits ← → gros)', min: -1, max: 1, step: 0.01, v: 0 },
     { k: 'remplissage', l: 'Remplissage', min: 0.05, max: 0.8, step: 0.01, v: 0.6 },
     { k: 'ecart', l: 'Écart entre bords', min: 0, max: 1, step: 0.01, v: 0.25 },
@@ -156,11 +155,17 @@ export default {
     { k: 'inverser', l: 'Inverser (disques = pores)', min: 0, max: 1, step: 1, v: 0 },
     { k: 'marge', l: 'Marge', min: 0, max: 0.2, step: 0.01, v: 0.07 },
   ],
+  // Anciennes pièces (plus gros rayon + étendue + plancher) converties en rayon min / rayon max.
+  migrate(s) {
+    if (!s || s.rayonMin != null || (s.etendue == null && s.rmin == null && s.largest == null)) return s;
+    const { etendue, rmin, ...rest } = s, L = s.largest ?? 95;
+    return { ...rest, largest: L, rayonMin: Math.min(L, Math.max(L / (etendue ?? 16), rmin ?? 0, 1)) };
+  },
   draw(G, p) {
     const { ctx, w, h, rng } = G;
     G.bg();
     const off = rng.int(0, 9), m = w * p.marge, iw = w - 2 * m, ih = h - 2 * m;
-    const circles = field(p, iw, ih, rng);
+    const circles = field({ ...p, etendue: p.largest / Math.min(p.rayonMin, p.largest) }, iw, ih, rng);
     const panel = new Path2D(); panel.rect(m, m, iw, ih);
     ctx.save();
     ctx.clip(panel);

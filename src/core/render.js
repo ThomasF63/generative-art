@@ -7,8 +7,16 @@ export const FORMATS = { '4:5': [4, 5], '1:1': [1, 1], '3:4': [3, 4], '2:3': [2,
 
 export const defaults = (sk) => Object.fromEntries(sk.params.map((d) => [d.k, d.v]));
 
+// Met à niveau des réglages enregistrés avec une version antérieure des esquisses.
+export function upgrade(state) {
+  if (state.v >= 2) return state;
+  const params = { ...(state.params || {}) };
+  for (const id of Object.keys(params)) if (byId[id] && byId[id].migrate) params[id] = byId[id].migrate(params[id]);
+  return { ...state, params, v: 2 };
+}
+
 export function defaultState() {
-  return { sketch: 'arches', seed: 2026, palette: 'terre', decalage: 0, format: '4:5', tex: { grain: 0.45, pigment: 0.6, fibres: 0.35 }, params: {} };
+  return { v: 2, sketch: 'arches', seed: 2026, palette: 'terre', decalage: 0, format: '4:5', tex: { grain: 0.45, pigment: 0.6, fibres: 0.35 }, params: {} };
 }
 
 // Dessine l'état dans le canvas. Unités logiques : largeur 1000.

@@ -1,6 +1,6 @@
 import { SKETCHES, byId } from './sketches/index.js';
 import { PALETTES } from './core/palettes.js';
-import { render, FORMATS, defaults, defaultState } from './core/render.js';
+import { render, FORMATS, defaults, defaultState, upgrade } from './core/render.js';
 
 const el = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -19,7 +19,7 @@ function load() {
   const s = defaultState();
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (saved && byId[saved.sketch]) Object.assign(s, saved, { tex: { ...s.tex, ...saved.tex } });
+    if (saved && byId[saved.sketch]) { delete s.v; Object.assign(s, saved, { tex: { ...s.tex, ...saved.tex } }); return upgrade(s); }
   } catch (e) { /* stockage indisponible : état par défaut */ }
   return s;
 }
@@ -63,6 +63,28 @@ function slider(id, label, d, value, oninput) {
   input.addEventListener('input', () => { const v = Number(input.value); out.textContent = fmt(v, d.step); oninput(v); });
   return el('div', { class: 'field' }, el('div', { class: 'row' }, el('label', { for: id, text: label }), out), input);
 }
+// Curseur double (échelle logarithmique) pour deux réglages liés : min ≤ max.
+function dual(a, b, p, onchange) {
+  const N = 1000, span = Math.log(a.max / a.min);
+  const toT = (v) => Math.round((N * Math.log(Math.min(Math.max(v, a.min), a.max) / a.min)) / span);
+  const toV = (t) => Number((a.min * Math.exp((span * t) / N)).toFixed(1));
+  const show = (v) => (v >= 20 ? String(Math.round(v)) : v.toFixed(1));
+  const out = el('output', {}), fill = el('span', { class: 'fill' });
+  const mk = (d) => el('input', { type: 'range', id: 'p-' + d.k, min: 0, max: N, step: 1, value: toT(p[d.k]), 'aria-label': d.l });
+  const lo = mk(a), hi = mk(b);
+  const paint = (vLo, vHi) => {
+    out.textContent = `${show(vLo)} – ${show(vHi)}`;
+    fill.style.left = (lo.value / N) * 100 + '%'; fill.style.right = (1 - hi.value / N) * 100 + '%';
+  };
+  const on = (moved) => () => {
+    if (Number(lo.value) > Number(hi.value)) { if (moved === lo) lo.value = hi.value; else hi.value = lo.value; }
+    const vLo = toV(Number(lo.value)), vHi = Math.max(vLo, toV(Number(hi.value)));
+    paint(vLo, vHi); onchange(vLo, vHi);
+  };
+  lo.addEventListener('input', on(lo)); hi.addEventListener('input', on(hi));
+  paint(Math.min(p[a.k], p[b.k]), p[b.k]);
+  return el('div', { class: 'field' }, el('div', { class: 'row' }, el('span', { class: 'lbl', text: a.pair }), out), el('div', { class: 'dual' }, fill, lo, hi));
+}
 const section = (title, ...kids) => el('section', {}, el('h2', { text: title }), kids);
 
 function buildPanel() {
@@ -87,7 +109,11 @@ function buildPanel() {
         el('button', { type: 'button', id: 'btn-graine', class: 'primary', text: 'Nouvelle graine', onclick: () => { state.seed = Math.floor(Math.random() * 100000); buildPanel(); sync(); } }),
         el('button', { type: 'button', id: 'btn-hasard', text: 'Paramètres au hasard', onclick: randomize }),
         el('button', { type: 'button', id: 'btn-reset', text: 'Réinitialiser', onclick: () => { delete state.params[state.sketch]; buildPanel(); sync(); } }))),
-    section('Paramètres', sk().params.map((d) => slider('p-' + d.k, d.l, d, p[d.k], (v) => { (state.params[state.sketch] ||= {})[d.k] = v; sync(); }))),
+    section('Paramètres', sk().params.map((d, i, all) => {
+      if (d.pair && all[i + 1] && all[i + 1].pair === d.pair) return dual(d, all[i + 1], p, (vLo, vHi) => { Object.assign((state.params[state.sketch] ||= {}), { [d.k]: vLo, [all[i + 1].k]: vHi }); sync(); });
+      if (d.pair) return null;
+      return slider('p-' + d.k, d.l, d, p[d.k], (v) => { (state.params[state.sketch] ||= {})[d.k] = v; sync(); });
+    })),
     section('Palette', pals,
       slider('decalage', 'Décalage des couleurs', { min: 0, max: 4, step: 1 }, state.decalage, (v) => { state.decalage = v; sync(); })),
     section('Texture',
@@ -162,7 +188,8 @@ function applySettings(raw) {
   try { o = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { o = null; }
   if (!o || !byId[o.sketch]) { say('Ce fichier ne contient pas de réglages reconnus'); return; }
   const d = defaultState();
-  state = { ...d, ...o, tex: { ...d.tex, ...(o.tex || {}) }, params: { ...state.params, ...(o.params || {}) } };
+  const up = upgrade({ ...o, v: o.v || 1 });
+  state = { ...d, ...up, tex: { ...d.tex, ...(o.tex || {}) }, params: { ...state.params, ...(up.params || {}) } };
   tab = 'piece'; vary = 'seed';
   buildPanel(); sync();
   say('Réglages chargés');
@@ -285,7 +312,7 @@ function sync() {
 }
 
 // Accès par script (rendu hors écran, voir scripts/render.cjs).
-window.atelier = { render, defaultState, sketches: SKETCHES.map((s) => s.id), palettes: Object.keys(PALETTES) };
+window.atelier = { render, defaultState, upgrade, sketches: SKETCHES.map((s) => s.id), palettes: Object.keys(PALETTES) };
 
 buildPanel();
 sync();
