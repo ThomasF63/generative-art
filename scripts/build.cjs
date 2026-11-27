@@ -18,4 +18,5 @@ ${js}</script>
 `;
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist/atelier.html'), html);
+fs.cpSync(path.join(root, 'papiers'), path.join(root, 'dist/papiers'), { recursive: true });
 console.log('dist/atelier.html', (html.length / 1024).toFixed(1) + ' Ko');

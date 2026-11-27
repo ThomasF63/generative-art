@@ -14,6 +14,10 @@ npm run render -- '{"sketch":"strates","seed":42,"palette":"majorelle"}'   # une
 
 Le dernier argument accepte le bloc « Réglages » copié depuis l'interface.
 
+## Papier
+
+La texture vient de photos de papier (dossier `papiers/`, crédits dans `papiers/CREDITS.md`) appliquées en « lumière dure » sur l'image. Les anciennes textures synthétiques (mouchetis, grain, fibres) restent disponibles mais sont à zéro par défaut.
+
 ## Esquisses
 
 | Fichier | Principe |

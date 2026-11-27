@@ -1,26 +1,30 @@
 import { makeRng, makeNoise } from './rng.js';
 import { PALETTES } from './palettes.js';
 import { speckle, finish } from './texture.js';
+import { paperImage } from './papers.js';
 import { byId } from '../sketches/index.js';
 
 export const FORMATS = { '4:5': [4, 5], '1:1': [1, 1], '3:4': [3, 4], '2:3': [2, 3], '16:9': [16, 9] };
 
 export const defaults = (sk) => Object.fromEntries(sk.params.map((d) => [d.k, d.v]));
 
+const TEX = { papier: 'aquarelle', relief: 0.45, grain: 0, pigment: 0, fibres: 0 };
+
 // Met à niveau des réglages enregistrés avec une version antérieure des esquisses.
 export function upgrade(state) {
-  if (state.v >= 2) return state;
+  if (state.v >= 3) return state;
   const params = { ...(state.params || {}) };
-  for (const id of Object.keys(params)) if (byId[id] && byId[id].migrate) params[id] = byId[id].migrate(params[id]);
-  return { ...state, params, v: 2 };
+  if (!(state.v >= 2)) for (const id of Object.keys(params)) if (byId[id] && byId[id].migrate) params[id] = byId[id].migrate(params[id]);
+  // v3 : le papier photographié remplace mouchetis, grain et fibres synthétiques.
+  return { ...state, params, tex: { ...TEX }, v: 3 };
 }
 
 export function defaultState() {
-  return { v: 2, sketch: 'arches', seed: 2026, palette: 'terre', decalage: 0, format: '4:5', tex: { grain: 0.45, pigment: 0.6, fibres: 0.35 }, params: {} };
+  return { v: 3, sketch: 'arches', seed: 2026, palette: 'terre', decalage: 0, format: '4:5', tex: { ...TEX }, params: {} };
 }
 
 // Dessine l'état dans le canvas. Unités logiques : largeur 1000.
-export function render(canvas, state, px) {
+export function render(canvas, state, px, onPaper) {
   const sk = byId[state.sketch] || byId.arches;
   const [rw, rh] = FORMATS[state.format] || FORMATS['4:5'];
   const W = 1000, H = Math.round((1000 * rh) / rw);
@@ -40,5 +44,5 @@ export function render(canvas, state, px) {
   ctx.save();
   sk.draw(G, { ...defaults(sk), ...(state.params[sk.id] || {}) });
   ctx.restore();
-  finish(canvas, state.tex, G.trng, pal);
+  finish(canvas, state.tex, G.trng, pal, paperImage(state.tex.papier, onPaper));
 }

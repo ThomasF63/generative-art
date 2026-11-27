@@ -1,6 +1,7 @@
 import { SKETCHES, byId } from './sketches/index.js';
 import { PALETTES } from './core/palettes.js';
 import { render, FORMATS, defaults, defaultState, upgrade } from './core/render.js';
+import { PAPERS, paperReady } from './core/papers.js';
 
 const el = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -19,7 +20,7 @@ function load() {
   const s = defaultState();
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (saved && byId[saved.sketch]) { delete s.v; Object.assign(s, saved, { tex: { ...s.tex, ...saved.tex } }); return upgrade(s); }
+    if (saved && byId[saved.sketch]) { const up = upgrade({ ...saved, v: saved.v || 1 }); return { ...s, ...up, tex: { ...s.tex, ...(up.tex || {}) } }; }
   } catch (e) { /* stockage indisponible : état par défaut */ }
   return s;
 }
@@ -114,10 +115,17 @@ function buildPanel() {
     horizonSection(p),
     section('Palette', pals,
       slider('decalage', 'Décalage des couleurs', { min: 0, max: 4, step: 1 }, state.decalage, (v) => { state.decalage = v; sync(); })),
-    section('Texture',
-      slider('t-pigment', 'Pigment (mouchetis, pinceau sec)', { min: 0, max: 1, step: 0.05 }, state.tex.pigment, (v) => { state.tex.pigment = v; sync(); }),
-      slider('t-grain', 'Grain', { min: 0, max: 1, step: 0.05 }, state.tex.grain, (v) => { state.tex.grain = v; sync(); }),
-      slider('t-fibres', 'Fibres du papier', { min: 0, max: 1, step: 0.05 }, state.tex.fibres, (v) => { state.tex.fibres = v; sync(); })),
+    section('Papier',
+      el('div', { class: 'pals' },
+        [{ id: 'aucun', name: 'Aucun' }, ...PAPERS].map((pp) => el('button', {
+          type: 'button', class: 'pal', id: 'papier-' + pp.id, 'aria-pressed': String(pp.id === state.tex.papier),
+          onclick: () => { state.tex.papier = pp.id; buildPanel(); sync(); },
+        }, pp.id === 'aucun' ? el('span', { class: 'chips' }) : el('img', { class: 'chips', src: `papiers/${pp.id}-vignette.jpg`, alt: '' }), el('span', { text: pp.name })))),
+      slider('t-relief', 'Relief du papier', { min: 0, max: 1.25, step: 0.05 }, state.tex.relief, (v) => { state.tex.relief = v; sync(); }),
+      el('details', {}, el('summary', { text: 'Textures synthétiques (ancienne version)' }),
+        slider('t-pigment', 'Pigment (mouchetis, pinceau sec)', { min: 0, max: 1, step: 0.05 }, state.tex.pigment, (v) => { state.tex.pigment = v; sync(); }),
+        slider('t-grain', 'Grain', { min: 0, max: 1, step: 0.05 }, state.tex.grain, (v) => { state.tex.grain = v; sync(); }),
+        slider('t-fibres', 'Fibres', { min: 0, max: 1, step: 0.05 }, state.tex.fibres, (v) => { state.tex.fibres = v; sync(); }))),
     section('Exporter',
       dl || isLocal ? [
         el('div', { class: 'field' }, el('label', { for: 'taille', text: 'Largeur de l\'image' }),
@@ -216,11 +224,11 @@ async function saveFile(filename, data) {
 }
 function downloadPng() {
   say('Rendu en cours…');
-  setTimeout(() => {
+  paperReady(state.tex.papier).then(() => {
     const c = document.createElement('canvas');
     render(c, state, exportPx);
     c.toBlob((blob) => (blob ? saveFile(`${state.sketch}-${state.seed}-${exportPx}px.png`, blob) : say('Image trop grande pour ce navigateur, choisissez une largeur plus petite')), 'image/png');
-  }, 30);
+  });
 }
 
 // Applique des réglages venus d'un fichier ou de la bibliothèque (données non fiables : on vérifie l'esquisse).
@@ -230,7 +238,7 @@ function applySettings(raw) {
   if (!o || !byId[o.sketch]) { say('Ce fichier ne contient pas de réglages reconnus'); return; }
   const d = defaultState();
   const up = upgrade({ ...o, v: o.v || 1 });
-  state = { ...d, ...up, tex: { ...d.tex, ...(o.tex || {}) }, params: { ...state.params, ...(up.params || {}) } };
+  state = { ...d, ...up, tex: { ...d.tex, ...(up.tex || {}) }, params: { ...state.params, ...(up.params || {}) } };
   tab = 'piece'; vary = 'seed';
   buildPanel(); sync();
   say('Réglages chargés');
@@ -331,7 +339,7 @@ function drawVariations() {
     const st = JSON.parse(JSON.stringify(state));
     list[i].patch(st);
     const c = document.createElement('canvas');
-    render(c, st, 480);
+    render(c, st, 480, () => { if (mine === job) render(c, st, 480); });
     grid.append(el('button', { type: 'button', class: 'thumb', onclick: () => { state = st; tab = 'piece'; buildPanel(); sync(); } }, c, el('span', { text: list[i].label })));
     setTimeout(() => next(i + 1), 0);
   };
@@ -347,13 +355,13 @@ function sync() {
     viewVar.hidden = tab !== 'variations';
     eq.textContent = sk().equation;
     json.value = JSON.stringify({ ...state, params: { [state.sketch]: P() } });
-    if (tab === 'piece') { job++; render(piece, state, 1200); } else { buildVaryBar(); drawVariations(); }
+    if (tab === 'piece') { job++; render(piece, state, 1200, sync); } else { buildVaryBar(); drawVariations(); }
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* sans stockage */ }
   });
 }
 
 // Accès par script (rendu hors écran, voir scripts/render.cjs).
-window.atelier = { render, defaultState, upgrade, sketches: SKETCHES.map((s) => s.id), palettes: Object.keys(PALETTES) };
+window.atelier = { render, defaultState, upgrade, paperReady, sketches: SKETCHES.map((s) => s.id), palettes: Object.keys(PALETTES) };
 
 buildPanel();
 sync();

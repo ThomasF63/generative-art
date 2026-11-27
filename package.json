@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "python3 -m http.server 5173",
     "build": "node scripts/build.cjs",
-    "render": "node scripts/build.cjs && node scripts/render.cjs"
+    "render": "node scripts/render.cjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.0"

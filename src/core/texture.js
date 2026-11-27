@@ -31,10 +31,24 @@ export function speckle(G, path, color, [x, y, bw, bh]) {
 }
 
 // Texture globale : marbrure basse fréquence, fibres de papier, grain.
-export function finish(canvas, tex, t, pal) {
+export function finish(canvas, tex, t, pal, paper) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const flipX = t() < 0.5, flipY = t() < 0.5;
+
+  // Papier photographié : le relief (gris 128 = neutre) assombrit ou éclaircit l'image en « lumière dure »,
+  // donc la couleur des aplats est conservée et le grain du papier se lit autant sur les fonds que sur les formes.
+  if (paper && tex.relief > 0) {
+    const sc = Math.max(W / paper.naturalWidth, H / paper.naturalHeight), dw = paper.naturalWidth * sc, dh = paper.naturalHeight * sc;
+    ctx.save();
+    ctx.translate(W / 2, H / 2); ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+    ctx.globalCompositeOperation = 'hard-light';
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    // Deux passes au-delà de 1 pour un relief plus marqué.
+    for (let a = tex.relief * 1.6; a > 0; a -= 1) { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(paper, -dw / 2, -dh / 2, dw, dh); }
+    ctx.restore();
+  }
 
   if (tex.pigment > 0) {
     const m = document.createElement('canvas');
