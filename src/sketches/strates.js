@@ -1,7 +1,7 @@
 export default {
   id: 'strates',
   name: 'Strates harmoniques',
-  equation: 'yᵢ(x) = bᵢ + A·Σₖ₌₁ᴴ (1/k)·sin(k·f·x + φᵢₖ + i·δ)',
+  equation: 'yᵢ(x) = bᵢ + A·Σₖ₌₁ᴴ (1/k)·sin(k·f·x + φᵢₖ + i·δ)\nsoleil : anneaux de rayon rₖ = R·(1 − (1−c)·k/(n−1))',
   params: [
     { k: 'couches', l: 'Couches', min: 2, max: 14, step: 1, v: 7 },
     { k: 'amp', l: 'Amplitude A', min: 0, max: 0.15, step: 0.005, v: 0.05 },
@@ -9,16 +9,22 @@ export default {
     { k: 'harm', l: 'Harmoniques H', min: 1, max: 6, step: 1, v: 2 },
     { k: 'derive', l: 'Dérive de phase δ', min: 0, max: 3.14, step: 0.02, v: 0.7 },
     { k: 'horizon', l: 'Horizon', min: 0.15, max: 0.7, step: 0.01, v: 0.38 },
-    { k: 'soleil', l: 'Soleil', min: 0, max: 0.4, step: 0.01, v: 0.2 },
+    { k: 'soleil', l: 'Soleil : taille', min: 0, max: 0.6, step: 0.01, v: 0.2 },
+    { k: 'soleilX', l: 'Soleil : position horizontale', min: 0, max: 1, step: 0.01, v: 0.5 },
+    { k: 'soleilY', l: 'Soleil : hauteur', min: 0, max: 1, step: 0.01, v: 0.7 },
+    { k: 'anneaux', l: 'Soleil : anneaux', min: 1, max: 8, step: 1, v: 3 },
+    { k: 'coeur', l: 'Soleil : taille du cœur', min: 0.05, max: 0.9, step: 0.01, v: 0.4 },
   ],
   draw(G, p) {
     const { w, h, rng } = G;
     G.bg();
     const off = rng.int(0, 9);
+    rng(); rng(); // tirages conservés pour ne pas modifier les strates des graines existantes
     if (p.soleil > 0) {
-      const r = w * p.soleil, cx = w * rng.range(0.3, 0.7), cy = h * p.horizon - r * rng.range(-0.1, 0.5);
-      for (let k = 0; k < 3; k++) {
-        const rr = r * (1 - k * 0.3);
+      // hauteur 0 : centre du soleil sur l'horizon ; hauteur 1 : en haut de la page
+      const r = w * p.soleil, cx = w * p.soleilX, cy = h * p.horizon * (1 - p.soleilY);
+      for (let k = 0; k < p.anneaux; k++) {
+        const rr = r * (1 - (1 - p.coeur) * (p.anneaux > 1 ? k / (p.anneaux - 1) : 0));
         const S = new Path2D(); S.arc(cx, cy, rr, 0, 2 * Math.PI);
         G.fill(S, G.col(off + 4 - k), [cx - rr, cy - rr, 2 * rr, 2 * rr]);
       }
