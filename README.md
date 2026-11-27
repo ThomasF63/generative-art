@@ -25,6 +25,12 @@ Le dernier argument accepte le bloc « Réglages » copié depuis l'interface.
 | `phyllotaxie.js` | Spirale de Vogel (angle d'or) |
 | `flux.js` | Lignes intégrées dans un champ d'angles issu d'un bruit de Perlin |
 | `harmonographe.js` | Deux oscillations amorties par axe |
+| `rosace.js` | Couronnes de pétales décalées d'une fraction de pas |
+| `lunaisons.js` | Phases de lune en grille ou en cercle |
+| `courtepointe.js` | Patchwork de carrés, demi-carrés et sabliers, avec symétries |
+| `decoupages.js` | Formes organiques en coordonnées polaires sur panneaux colorés |
+| `tissage.js` | Armures textiles (toile, sergé) définies par une règle modulo |
+| `ecailles.js` | Cercles concentriques qui se chevauchent en rangées décalées |
 
 ## Ajouter une esquisse
 
