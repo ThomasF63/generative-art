@@ -6,7 +6,8 @@ import { makeRng } from '../core/rng.js';
 const TAU = Math.PI * 2, MAX = 6000;
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
-export function field(p, width, height, rng) {
+// opts.inside(x, y, r) : refuse un candidat (pour contenir les disques dans une forme) ; opts.area : surface à remplir.
+export function field(p, width, height, rng, opts = {}) {
   const scale = Math.min(width, height) / 900;
   const rMax = Math.max(1.5, p.largest * scale), rMin = Math.max(0.9, rMax / Math.max(1, p.etendue));
   const span = Math.log(rMax / rMin), gamma = Math.pow(2, -2.2 * p.biais);
@@ -15,7 +16,7 @@ export function field(p, width, height, rng) {
 
   // Tirage des rayons jusqu'à atteindre la surface visée, puis pose du plus gros au plus petit.
   const radii = [];
-  for (let sum = 0; sum < width * height * p.remplissage * 1.12 && radii.length < MAX;) {
+  for (let sum = 0; sum < (opts.area || width * height) * p.remplissage * 1.12 && radii.length < MAX;) {
     const r = rMin * Math.exp(span * Math.pow(rng(), gamma));
     radii.push(r); sum += Math.PI * r * r;
   }
@@ -81,6 +82,7 @@ export function field(p, width, height, rng) {
         x = anchor.x + Math.cos(ang) * d; y = anchor.y + Math.sin(ang) * d;
         if (x < -pad || x > width + pad || y < -pad || y > height + pad) continue;
       }
+      if (opts.inside && !opts.inside(x, y, r)) continue;
       const c = clearance(x, y, r, cap);
       if (c < 0) continue;
       valid++;

@@ -25,6 +25,7 @@ export default {
     { k: 'ecart', l: 'Écart entre bords', min: 0, max: 1, step: 0.01, v: 0.25 },
     { k: 'imbrication', l: 'Imbrication', min: 0, max: 1, step: 0.01, v: 0.7 },
     { k: 'bosses', l: 'Bosses', min: 0, max: 16, step: 1, v: 6 },
+    { k: 'entiers', l: 'Agrégats aux limites (0 coupés, 1 entiers)', min: 0, max: 1, step: 1, v: 1 },
     { k: 'variation', l: 'Variation entre horizons', min: 0, max: 1, step: 0.05, v: 0.6 },
     { k: 'couleurs', l: 'Couleurs d\'agrégats par horizon', min: 1, max: 3, step: 1, v: 2 },
     { k: 'fond', l: 'Horizons à fond coloré', min: 0, max: 1, step: 0.05, v: 0.7 },
@@ -80,7 +81,29 @@ export default {
       ctx.clip(band);
       if (colored) G.fill(band, ground, [-L / 2, v0, L, bh]);
       ctx.translate(-L / 2, v0);
-      for (const c of field(q, L, bh, r)) {
+      let opts = {};
+      if (p.entiers) {
+        // Aucun agrégat ne franchit une limite d'horizon ni le cadre : le rayon est borné par
+        // l'épaisseur, et chaque candidat est testé en plusieurs points de son contour.
+        const thick = bases[i + 1] - bases[i], sc = Math.min(L, bh) / 900, e = 1.5 + 4 * p.ecart;
+        q.largest = Math.max(3, Math.min(q.largest, (0.42 * thick) / sc));
+        const co = Math.cos(th), si = Math.sin(th);
+        opts = {
+          area: L * thick,
+          inside(x, y, rad) {
+            const u = x - L / 2, vv = y + v0;
+            const px = w / 2 + u * co - vv * si, py = h / 2 + u * si + vv * co;
+            if (px < m + rad + e || px > w - m - rad - e || py < m + rad + e || py > h - m - rad - e) return false;
+            for (let s = -3; s <= 3; s++) {
+              const dx = (s / 3) * rad, hh = Math.sqrt(rad * rad - dx * dx);
+              if ((i > 0 || p.ciel > 0) && vv - hh < line(i, u + dx) + e) return false;
+              if (i < N - 1 && vv + hh > line(i + 1, u + dx) - e) return false;
+            }
+            return true;
+          },
+        };
+      }
+      for (const c of field(q, L, bh, r, opts)) {
         const color = G.col(off + i + 1 + Math.floor(c.tint * p.couleurs));
         let P = outline(c, q);
         if (!P) { P = new Path2D(); P.arc(c.x, c.y, c.r, 0, TAU); }
