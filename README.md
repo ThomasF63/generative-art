@@ -1,0 +1,33 @@
+# Atelier génératif
+
+Art génératif paramétrable : des équations simples, une graine aléatoire, une palette et une couche de texture (pigment, grain, fibres de papier). Style visé : géométrique, abstrait, coloré, façon affiche sérigraphiée.
+
+## Utilisation
+
+```bash
+npm install
+npm run dev      # puis ouvrir http://localhost:5173
+npm run build    # page autonome dans dist/atelier.html
+npm run render   # planches PNG de chaque esquisse dans out/
+npm run render -- '{"sketch":"strates","seed":42,"palette":"majorelle"}'   # une pièce en 2400 px
+```
+
+Le dernier argument accepte le bloc « Réglages » copié depuis l'interface.
+
+## Esquisses
+
+| Fichier | Principe |
+| --- | --- |
+| `arches.js` | Grille de motifs : arches concentriques, soleils, demi-lunes, feuilles |
+| `truchet.js` | Pavage de tuiles tournées par quarts de tour, avec subdivision récursive |
+| `strates.js` | Bandes empilées, chacune une somme d'harmoniques sinusoïdales |
+| `superformule.js` | Superformule de Gielis en couches concentriques |
+| `phyllotaxie.js` | Spirale de Vogel (angle d'or) |
+| `flux.js` | Lignes intégrées dans un champ d'angles issu d'un bruit de Perlin |
+| `harmonographe.js` | Deux oscillations amorties par axe |
+
+## Ajouter une esquisse
+
+Créer `src/sketches/nom.js` qui exporte `{ id, name, equation, params, draw(G, p) }`, puis l'ajouter à `src/sketches/index.js`. Les curseurs et la vue Variations sont générés à partir de `params`.
+
+`G` fournit : `ctx`, `w`, `h` (unités logiques, largeur 1000), `rng` (aléatoire à graine), `noise(x, y)`, `pal`, `col(i)`, `bg()`, et `fill(path, couleur, [x, y, l, h])` qui remplit une forme et y ajoute la texture de pigment.
