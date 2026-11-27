@@ -64,13 +64,13 @@ function slider(id, label, d, value, oninput) {
   return el('div', { class: 'field' }, el('div', { class: 'row' }, el('label', { for: id, text: label }), out), input);
 }
 // Curseur double (échelle logarithmique) pour deux réglages liés : min ≤ max.
-function dual(a, b, p, onchange) {
+function dual(a, b, p, onchange, prefix = 'p-') {
   const N = 1000, span = Math.log(a.max / a.min);
   const toT = (v) => Math.round((N * Math.log(Math.min(Math.max(v, a.min), a.max) / a.min)) / span);
   const toV = (t) => Number((a.min * Math.exp((span * t) / N)).toFixed(1));
   const show = (v) => (v >= 20 ? String(Math.round(v)) : v.toFixed(1));
   const out = el('output', {}), fill = el('span', { class: 'fill' });
-  const mk = (d) => el('input', { type: 'range', id: 'p-' + d.k, min: 0, max: N, step: 1, value: toT(p[d.k]), 'aria-label': d.l });
+  const mk = (d) => el('input', { type: 'range', id: prefix + d.k, min: 0, max: N, step: 1, value: toT(p[d.k]), 'aria-label': d.l });
   const lo = mk(a), hi = mk(b);
   const paint = (vLo, vHi) => {
     out.textContent = `${show(vLo)} – ${show(vHi)}`;
@@ -109,11 +109,9 @@ function buildPanel() {
         el('button', { type: 'button', id: 'btn-graine', class: 'primary', text: 'Nouvelle graine', onclick: () => { state.seed = Math.floor(Math.random() * 100000); buildPanel(); sync(); } }),
         el('button', { type: 'button', id: 'btn-hasard', text: 'Paramètres au hasard', onclick: randomize }),
         el('button', { type: 'button', id: 'btn-reset', text: 'Réinitialiser', onclick: () => { delete state.params[state.sketch]; buildPanel(); sync(); } }))),
-    section('Paramètres', sk().params.map((d, i, all) => {
-      if (d.pair && all[i + 1] && all[i + 1].pair === d.pair) return dual(d, all[i + 1], p, (vLo, vHi) => { Object.assign((state.params[state.sketch] ||= {}), { [d.k]: vLo, [all[i + 1].k]: vHi }); sync(); });
-      if (d.pair) return null;
-      return slider('p-' + d.k, d.l, d, p[d.k], (v) => { (state.params[state.sketch] ||= {})[d.k] = v; sync(); });
-    })),
+    section('Paramètres', controls(sk().params, p, 'p-', (patch) => { Object.assign((state.params[state.sketch] ||= {}), patch); sync(); },
+      Array.isArray(p.detail) ? sk().frozenKeys || [] : [])),
+    horizonSection(p),
     section('Palette', pals,
       slider('decalage', 'Décalage des couleurs', { min: 0, max: 4, step: 1 }, state.decalage, (v) => { state.decalage = v; sync(); })),
     section('Texture',
@@ -142,6 +140,49 @@ function buildPanel() {
       libList),
   );
   renderLib();
+}
+
+// Construit les curseurs d'une liste de réglages ; `off` liste ceux à désactiver.
+function controls(defs, values, prefix, apply, off = []) {
+  return defs.map((d, i, all) => {
+    let node;
+    if (d.pair && all[i + 1] && all[i + 1].pair === d.pair) node = dual(d, all[i + 1], values, (vLo, vHi) => apply({ [d.k]: vLo, [all[i + 1].k]: vHi }), prefix);
+    else if (d.pair) return null;
+    else node = slider(prefix + d.k, d.l, d, values[d.k], (v) => apply({ [d.k]: v }));
+    if (off.includes(d.k)) { node.classList.add('off'); node.querySelectorAll('input').forEach((x) => { x.disabled = true; }); }
+    return node;
+  });
+}
+
+// Réglage horizon par horizon (esquisses qui exposent inspect / detailParams).
+let selH = new Set([0]);
+function horizonSection(p) {
+  const s = sk();
+  if (!s.inspect) return null;
+  const all = s.inspect(p, state.seed);
+  if (!Array.isArray(p.detail)) {
+    return section('Réglage par horizon',
+      el('p', { class: 'hint', text: 'Fige les réglages actuels de chaque horizon, sans rien changer à l\'image, pour les ajuster ensuite un par un ou à plusieurs.' }),
+      el('div', { class: 'actions' }, el('button', { type: 'button', id: 'btn-figer', text: 'Figer et régler par horizon', onclick: () => { (state.params[state.sketch] ||= {}).detail = all; buildPanel(); sync(); } })));
+  }
+  selH = new Set([...selH].filter((i) => i < all.length));
+  if (!selH.size) selH.add(0);
+  const first = Math.min(...selH);
+  const apply = (patch) => {
+    // Tous les horizons restent figés à leur valeur du moment ; seuls les horizons choisis reçoivent le changement.
+    const now = sk().inspect(P(), state.seed);
+    state.params[state.sketch].detail = now.map((x, i) => (selH.has(i) ? { ...x, ...patch } : x));
+    sync();
+  };
+  return section('Réglage par horizon',
+    el('p', { class: 'hint', text: 'Choisissez un ou plusieurs horizons (1 = en haut). Les curseurs montrent le premier choisi et s\'appliquent à tous les horizons choisis. Les réglages d\'agrégats grisés plus haut n\'agissent plus.' }),
+    el('div', { class: 'chipsrow', role: 'group', 'aria-label': 'Horizons à régler' },
+      all.map((_, i) => el('button', { type: 'button', class: 'chip', id: 'h-sel-' + i, 'aria-pressed': String(selH.has(i)), text: String(i + 1),
+        onclick: () => { if (selH.has(i) && selH.size > 1) selH.delete(i); else selH.add(i); buildPanel(); } })),
+      el('button', { type: 'button', class: 'chip', id: 'h-sel-tous', text: 'Tous', onclick: () => { selH = new Set(all.map((_, i) => i)); buildPanel(); } }),
+      el('button', { type: 'button', class: 'chip', id: 'h-sel-un', text: 'Un seul', onclick: () => { selH = new Set([first]); buildPanel(); } })),
+    controls(s.detailParams, all[first], 'h-', apply),
+    el('div', { class: 'actions' }, el('button', { type: 'button', id: 'btn-liberer', text: 'Revenir aux réglages globaux', onclick: () => { delete state.params[state.sketch].detail; buildPanel(); sync(); } })));
 }
 
 function randomize() {
