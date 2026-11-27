@@ -1,0 +1,93 @@
+// Profil de sol : des horizons superposés, chacun rempli d'un champ d'agrégats
+// dont la taille, la forme, la densité et les couleurs changent avec la profondeur.
+import { makeRng } from '../core/rng.js';
+import { field, outline } from './agregats.js';
+
+const TAU = Math.PI * 2;
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+
+export default {
+  id: 'horizons',
+  name: 'Horizons d\'agrégats',
+  equation: 'limite i : vᵢ(u) = bᵢ + A·Σₖ (1/k)·sin(2π·k·f·u/L + φᵢₖ), repère tourné de θ\nagrégats de l\'horizon i : r_max·2^(g·(2t−1)), t = i/(N−1), puis variation aléatoire',
+  params: [
+    { k: 'horizons', l: 'Horizons N', min: 2, max: 9, step: 1, v: 5 },
+    { k: 'orientation', l: 'Orientation θ (°)', min: -90, max: 90, step: 1, v: 0 },
+    { k: 'ondulation', l: 'Ondulation A', min: 0, max: 0.12, step: 0.002, v: 0.025 },
+    { k: 'freq', l: 'Fréquence f', min: 0.3, max: 6, step: 0.1, v: 1.2 },
+    { k: 'harm', l: 'Harmoniques (limites accidentées)', min: 1, max: 6, step: 1, v: 3 },
+    { k: 'epaisseur', l: 'Épaisseurs inégales', min: 0, max: 1, step: 0.05, v: 0.5 },
+    { k: 'ciel', l: 'Surface libre (ciel)', min: 0, max: 0.5, step: 0.01, v: 0.12 },
+    { k: 'largest', l: 'Plus gros rayon', min: 6, max: 200, step: 1, v: 55 },
+    { k: 'gradient', l: 'Taille avec la profondeur (fin ← → grossier)', min: -1, max: 1, step: 0.05, v: 0.6 },
+    { k: 'etendue', l: 'Étendue des tailles', min: 1, max: 40, step: 0.5, v: 9 },
+    { k: 'remplissage', l: 'Remplissage', min: 0.05, max: 0.8, step: 0.01, v: 0.58 },
+    { k: 'ecart', l: 'Écart entre bords', min: 0, max: 1, step: 0.01, v: 0.25 },
+    { k: 'imbrication', l: 'Imbrication', min: 0, max: 1, step: 0.01, v: 0.7 },
+    { k: 'bosses', l: 'Bosses', min: 0, max: 16, step: 1, v: 6 },
+    { k: 'variation', l: 'Variation entre horizons', min: 0, max: 1, step: 0.05, v: 0.6 },
+    { k: 'couleurs', l: 'Couleurs d\'agrégats par horizon', min: 1, max: 3, step: 1, v: 2 },
+    { k: 'fond', l: 'Horizons à fond coloré', min: 0, max: 1, step: 0.05, v: 0.7 },
+    { k: 'marge', l: 'Marge', min: 0, max: 0.2, step: 0.01, v: 0.07 },
+  ],
+  draw(G, p) {
+    const { ctx, w, h, rng } = G;
+    G.bg();
+    const off = rng.int(0, 9), base = rng.int(1, 1e6), m = w * p.marge;
+    const th = (p.orientation * Math.PI) / 180, cs = Math.abs(Math.cos(th)), sn = Math.abs(Math.sin(th));
+    // Repère tourné : u le long des horizons, v en profondeur ; L × D couvre toute la page.
+    const L = w * cs + h * sn, D = w * sn + h * cs, A = D * p.ondulation, N = p.horizons;
+
+    // Épaisseurs : parts égales, plus ou moins déformées, sous la surface libre.
+    const lay = makeRng(base);
+    const parts = Array.from({ length: N }, () => 1 + p.epaisseur * lay.range(-0.7, 1.4));
+    const total = parts.reduce((a, b) => a + b, 0), top = -D / 2 + D * p.ciel;
+    const bases = [top];
+    parts.forEach((q) => bases.push(bases[bases.length - 1] + ((D / 2 - top) * q) / total));
+    const phases = bases.map(() => Array.from({ length: 6 }, () => lay.range(0, TAU)));
+    const line = (i, u) => {
+      if (i === N) return D / 2 + 2 * A + 1;
+      if (i === 0 && p.ciel === 0) return -D / 2 - 2 * A - 1;
+      let s = 0;
+      for (let k = 1; k <= p.harm; k++) s += (1 / k) * Math.sin(TAU * k * p.freq * (u / L) + phases[i][k - 1]);
+      return bases[i] + A * s;
+    };
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(m, m, w - 2 * m, h - 2 * m); ctx.clip();
+    ctx.translate(w / 2, h / 2); ctx.rotate(th);
+    for (let i = 0; i < N; i++) {
+      const r = makeRng(base + 977 * (i + 1)), g = () => (r() + r() + r() + r() - 2) * 1.73, v = p.variation;
+      const t = N > 1 ? i / (N - 1) : 0.5;
+      const q = {
+        largest: clamp(p.largest * Math.pow(2, p.gradient * (2 * t - 1) * 1.3) * Math.exp(0.35 * v * g()), 4, 260),
+        etendue: clamp(p.etendue * Math.exp(0.6 * v * g()), 1, 60),
+        biais: clamp(0.5 * v * g(), -1, 1),
+        remplissage: clamp(p.remplissage * (1 + 0.25 * v * g()), 0.05, 0.8),
+        ecart: clamp(p.ecart * (1 + 0.5 * v * g()), 0, 1),
+        imbrication: clamp(p.imbrication + 0.2 * v * g(), 0, Math.max(0.9, p.imbrication)),
+        bosses: r() < 0.3 * v ? 0 : Math.max(0, Math.round(p.bosses * (1 + 0.6 * v * g()))),
+        relief: clamp(0.6 + 0.3 * v * g(), 0.1, 1),
+        irregularite: clamp(0.5 + 0.4 * v * g(), 0, 1),
+      };
+      const band = new Path2D(), step = 6;
+      for (let u = -L / 2; u <= L / 2 + step; u += step) band.lineTo(u, line(i, u));
+      for (let u = L / 2 + step; u >= -L / 2; u -= step) band.lineTo(u, line(i + 1, u));
+      band.closePath();
+      const v0 = bases[i] - 2 * A, bh = bases[i + 1] - bases[i] + 4 * A;
+      const colored = r() < p.fond, ground = colored ? G.col(off + i) : G.pal.bg;
+      ctx.save();
+      ctx.clip(band);
+      if (colored) G.fill(band, ground, [-L / 2, v0, L, bh]);
+      ctx.translate(-L / 2, v0);
+      for (const c of field(q, L, bh, r)) {
+        const color = G.col(off + i + 1 + Math.floor(c.tint * p.couleurs));
+        let P = outline(c, q);
+        if (!P) { P = new Path2D(); P.arc(c.x, c.y, c.r, 0, TAU); }
+        G.fill(P, color, c.r > 5 ? [c.x - c.r, c.y - c.r, 2 * c.r, 2 * c.r] : null);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  },
+};

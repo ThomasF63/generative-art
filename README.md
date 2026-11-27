@@ -32,6 +32,7 @@ Le dernier argument accepte le bloc « Réglages » copié depuis l'interface.
 | `tissage.js` | Armures textiles (toile, sergé) définies par une règle modulo |
 | `ecailles.js` | Cercles concentriques qui se chevauchent en rangées décalées |
 | `agregats.js` | Champ de disques sans contact, à distribution de tailles réglable (repris de `ekodama-animated-backgrounds`) |
+| `horizons.js` | Profil de sol : horizons ondulés et orientables, chacun rempli d'agrégats qui changent avec la profondeur |
 
 ## Ajouter une esquisse
 

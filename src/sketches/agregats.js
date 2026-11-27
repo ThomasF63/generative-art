@@ -6,7 +6,7 @@ import { makeRng } from '../core/rng.js';
 const TAU = Math.PI * 2, MAX = 6000;
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
-function field(p, width, height, rng) {
+export function field(p, width, height, rng) {
   const scale = Math.min(width, height) / 900;
   const rMax = Math.max(1.5, p.largest * scale), rMin = Math.max(0.9, rMax / Math.max(1, p.etendue));
   const span = Math.log(rMax / rMin), gamma = Math.pow(2, -2.2 * p.biais);
@@ -96,7 +96,7 @@ function field(p, width, height, rng) {
 }
 
 // « Nuage minimal » : un cœur et une couronne de bosses, tracés à l'intérieur du rayon d'empilement.
-function outline(c, p) {
+export function outline(c, p) {
   if (p.bosses < 0.5 || c.r < 3) return null;
   const rng = makeRng(c.seed), irr = p.irregularite;
   const gauss = () => (rng() + rng() + rng() + rng() - 2) * 1.73;
