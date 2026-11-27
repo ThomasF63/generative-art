@@ -78,10 +78,13 @@ export function finish(canvas, tex, t, pal) {
     const d = id.data;
     const amp = 70 * tex.grain;
     let s = (Math.floor(t() * 4294967296) >>> 0) || 1;
-    for (let i = 0; i < d.length; i += 4) {
-      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-      const n = ((s >>> 8) / 16777216 - 0.5) * amp;
-      d[i] += n; d[i + 1] += n; d[i + 2] += n;
+    // Le grain garde la même taille apparente quelle que soit la définition : au-delà de
+    // 1200 px de large, un grain couvre un bloc de plusieurs pixels.
+    const b = Math.max(1, Math.round(W / 1200)), bw = Math.ceil(W / b), row = new Float32Array(bw);
+    for (let y = 0; y < H; y++) {
+      if (y % b === 0) for (let x = 0; x < bw; x++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; row[x] = ((s >>> 8) / 16777216 - 0.5) * amp; }
+      let i = y * W * 4;
+      for (let x = 0; x < W; x++, i += 4) { const n = row[(x / b) | 0]; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
     }
     ctx.putImageData(id, 0, 0);
   }

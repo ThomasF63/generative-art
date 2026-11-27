@@ -99,21 +99,27 @@ export function field(p, width, height, rng, opts = {}) {
 
 // « Nuage minimal » : un cœur et une couronne de bosses, tracés à l'intérieur du rayon d'empilement.
 export function outline(c, p) {
-  if (p.bosses < 0.5 || c.r < 3) return null;
+  const def = p.deformation || 0;
+  if ((p.bosses < 0.5 && def <= 0) || c.r < 3) return null;
   const rng = makeRng(c.seed), irr = p.irregularite;
   const gauss = () => (rng() + rng() + rng() + rng() - 2) * 1.73;
-  let n = Math.round(p.bosses * Math.exp(0.4 * irr * gauss()));
+  let n = p.bosses < 0.5 ? 0 : Math.round(p.bosses * Math.exp(0.4 * irr * gauss()));
   n = Math.min(n, Math.floor((TAU * c.r) / 4));
-  if (n < 3) return null;
+  if (n < 3) n = 0;
+  if (!n && def <= 0) return null;
   const step = TAU / n, sh = Math.sin(step / 2), baseB = (1.05 * sh) / (1 + 1.05 * sh);
   const cusp = (1 - baseB) * (Math.cos(step / 2) + sh * Math.sqrt(1.05 * 1.05 - 1));
-  const core = 1 - p.relief * (1 - cusp) * 1.1, rot = rng() * TAU, lobes = [];
+  const core = n ? 1 - p.relief * (1 - cusp) * 1.1 : 1, rot = rng() * TAU, lobes = [];
   for (let i = 0; i < n; i++) {
     const ang = rot + i * step + (rng() - 0.5) * irr * 0.9 * step;
     const b = clamp(baseB * Math.exp(0.35 * irr * gauss()), baseB * 0.45, 0.6);
     const reach = 1 - irr * 0.22 * rng() * p.relief;
     lobes.push({ cos: Math.cos(ang), sin: Math.sin(ang), d: reach - b, b2: b * b });
   }
+  // Déformation : le contour entier est creusé par quelques ondes lentes (2, 3 et 5 par tour),
+  // toujours vers l'intérieur, donc l'agrégat reste dans son rayon d'empilement.
+  const a2 = rng() * TAU, a3 = rng() * TAU, a5 = rng() * TAU, w2 = 0.4 + 0.6 * rng(), w3 = 0.2 + 0.5 * rng();
+  const squash = (th) => 1 - def * 0.5 * (0.5 + 0.5 * (w2 * Math.sin(2 * th + a2) + w3 * Math.sin(3 * th + a3) + 0.15 * Math.sin(5 * th + a5)) / (w2 + w3 + 0.15));
   const k = clamp(Math.max(n * 12, Math.round(c.r * 3)), 32, 240), P = new Path2D();
   for (let j = 0; j < k; j++) {
     const th = (j / k) * TAU, ux = Math.cos(th), uy = Math.sin(th);
@@ -122,7 +128,7 @@ export function outline(c, p) {
       const h = L.b2 - (L.d * (ux * L.sin - uy * L.cos)) ** 2;
       if (h > 0) rho = Math.max(rho, L.d * (ux * L.cos + uy * L.sin) + Math.sqrt(h));
     }
-    rho = Math.min(rho, 1) * c.r;
+    rho = Math.min(rho, 1) * squash(th) * c.r;
     P.lineTo(c.x + ux * rho, c.y + uy * rho);
   }
   P.closePath();
@@ -142,7 +148,8 @@ export default {
     { k: 'imbrication', l: 'Imbrication (étalé ← → emboîté)', min: 0, max: 1, step: 0.01, v: 0.7 },
     { k: 'bosses', l: 'Bosses (0 = disques lisses)', min: 0, max: 16, step: 1, v: 0 },
     { k: 'relief', l: 'Relief des bosses', min: 0, max: 1, step: 0.01, v: 0.6 },
-    { k: 'irregularite', l: 'Irrégularité', min: 0, max: 1, step: 0.01, v: 0.5 },
+    { k: 'irregularite', l: 'Irrégularité des bosses', min: 0, max: 1, step: 0.01, v: 0.5 },
+    { k: 'deformation', l: 'Déformation (rond ← → cabossé)', min: 0, max: 1, step: 0.01, v: 0 },
     { k: 'couleurs', l: 'Nombre de couleurs', min: 1, max: 5, step: 1, v: 4 },
     { k: 'tri', l: 'Couleur selon la taille', min: 0, max: 1, step: 0.05, v: 0 },
     { k: 'inverser', l: 'Inverser (disques = pores)', min: 0, max: 1, step: 1, v: 0 },

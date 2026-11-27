@@ -38,6 +38,8 @@ const eq = el('pre', { class: 'eq' });
 const panel = el('aside', { class: 'panel' });
 const json = el('textarea', { id: 'reglages-json', readonly: true, rows: 5, 'aria-label': 'Réglages au format JSON' });
 const toast = el('span', { class: 'toast', role: 'status' });
+const libList = el('div', { class: 'lib', id: 'bibliotheque' });
+let dl = null, store = null, pieces = [], libState = 'loading', exportPx = 2400, pendingDelete = null;
 const varyBar = el('div', { class: 'varybar' });
 const tabs = ['piece', 'variations'].map((t) => el('button', {
   class: 'tab', id: 'tab-' + t, type: 'button', text: t === 'piece' ? 'Pièce' : 'Variations',
@@ -92,14 +94,28 @@ function buildPanel() {
       slider('t-pigment', 'Pigment (mouchetis, pinceau sec)', { min: 0, max: 1, step: 0.05 }, state.tex.pigment, (v) => { state.tex.pigment = v; sync(); }),
       slider('t-grain', 'Grain', { min: 0, max: 1, step: 0.05 }, state.tex.grain, (v) => { state.tex.grain = v; sync(); }),
       slider('t-fibres', 'Fibres du papier', { min: 0, max: 1, step: 0.05 }, state.tex.fibres, (v) => { state.tex.fibres = v; sync(); })),
-    section('Réglages',
-      el('p', { class: 'hint', text: 'Ce bloc décrit la pièce entière. Collé dans le dépôt, il permet de la rendre à nouveau en haute définition.' }),
-      json,
-      el('div', { class: 'actions' },
-        el('button', { type: 'button', id: 'btn-copier', text: 'Copier les réglages', onclick: copy }),
-        isLocal ? el('button', { type: 'button', id: 'btn-png', text: 'Télécharger le PNG (2400 px)', onclick: download }) : null,
-        toast)),
+    section('Exporter',
+      dl || isLocal ? [
+        el('div', { class: 'field' }, el('label', { for: 'taille', text: 'Largeur de l\'image' }),
+          el('select', { id: 'taille', onchange: (e) => { exportPx = Number(e.target.value); } },
+            [[1200, '1200 px (écran)'], [2400, '2400 px (20 cm à 300 dpi)'], [3600, '3600 px (30 cm à 300 dpi)'], [4800, '4800 px (40 cm à 300 dpi)']]
+              .map(([v, t]) => el('option', { value: v, selected: v === exportPx, text: t })))),
+        el('div', { class: 'actions' },
+          el('button', { type: 'button', id: 'btn-png', class: 'primary', text: 'Télécharger l\'image (PNG)', onclick: downloadPng }),
+          el('button', { type: 'button', id: 'btn-json', text: 'Télécharger les réglages (.json)', onclick: () => saveFile(`${state.sketch}-${state.seed}.json`, JSON.stringify(snapshot(), null, 2)) })),
+      ] : el('p', { class: 'hint', text: 'Le téléchargement n\'est pas disponible dans cette vue. Ouvrez la page dans claude.ai ou en local.' }),
+      el('div', { class: 'field' }, el('label', { for: 'import-json', text: 'Recharger un fichier de réglages (.json)' }),
+        el('input', { type: 'file', id: 'import-json', accept: '.json,application/json', onchange: importFile })),
+      el('div', { class: 'actions' }, el('button', { type: 'button', id: 'btn-copier', text: 'Copier les réglages', onclick: copy }), toast),
+      el('details', {}, el('summary', { text: 'Voir les réglages (JSON)' }), json)),
+    section('Bibliothèque',
+      el('p', { class: 'hint', text: 'Les pièces enregistrées ici restent attachées à cette page et se rechargent d\'un clic.' }),
+      el('div', { class: 'field' }, el('label', { for: 'nom-piece', text: 'Nom de la pièce' }),
+        el('input', { type: 'text', id: 'nom-piece', maxlength: 60, placeholder: `${sk().name} ${state.seed}` })),
+      el('div', { class: 'actions' }, el('button', { type: 'button', id: 'btn-enregistrer', class: 'primary', text: 'Enregistrer la pièce', onclick: savePiece })),
+      libList),
   );
+  renderLib();
 }
 
 function randomize() {
@@ -119,11 +135,91 @@ function copy() {
   const fallback = () => { json.focus(); json.select(); say('Sélectionné : copiez avec Ctrl/Cmd + C'); };
   try { navigator.clipboard.writeText(json.value).then(done, fallback); } catch (e) { fallback(); }
 }
-function download() {
-  const c = document.createElement('canvas');
-  render(c, state, 2400);
-  const a = el('a', { href: c.toDataURL('image/png'), download: `${state.sketch}-${state.seed}.png` });
-  a.click();
+const snapshot = () => ({ ...state, params: { [state.sketch]: P() } });
+
+async function saveFile(filename, data) {
+  if (dl) {
+    try { await dl.save({ filename, data }); say('Fichier enregistré'); }
+    catch (e) { say(e && e.code === 'declined' ? 'Enregistrement annulé' : e && e.code === 'rate_limited' ? 'Une demande est déjà ouverte, réessayez dans un instant' : 'Enregistrement impossible dans cette vue'); }
+  } else {
+    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+    el('a', { href: url, download: filename }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+}
+function downloadPng() {
+  say('Rendu en cours…');
+  setTimeout(() => {
+    const c = document.createElement('canvas');
+    render(c, state, exportPx);
+    c.toBlob((blob) => (blob ? saveFile(`${state.sketch}-${state.seed}-${exportPx}px.png`, blob) : say('Image trop grande pour ce navigateur, choisissez une largeur plus petite')), 'image/png');
+  }, 30);
+}
+
+// Applique des réglages venus d'un fichier ou de la bibliothèque (données non fiables : on vérifie l'esquisse).
+function applySettings(raw) {
+  let o;
+  try { o = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { o = null; }
+  if (!o || !byId[o.sketch]) { say('Ce fichier ne contient pas de réglages reconnus'); return; }
+  const d = defaultState();
+  state = { ...d, ...o, tex: { ...d.tex, ...(o.tex || {}) }, params: { ...state.params, ...(o.params || {}) } };
+  tab = 'piece'; vary = 'seed';
+  buildPanel(); sync();
+  say('Réglages chargés');
+}
+function importFile(e) {
+  const f = e.target.files && e.target.files[0];
+  if (f) f.text().then(applySettings, () => say('Lecture du fichier impossible'));
+}
+
+// ---------- bibliothèque ----------
+const LIB = KEY + '-bibliotheque';
+function renderLib() {
+  if (libState === 'loading') { libList.replaceChildren(el('p', { class: 'hint', text: 'Chargement de la bibliothèque…' })); return; }
+  if (!pieces.length) { libList.replaceChildren(el('p', { class: 'hint', text: 'Aucune pièce enregistrée. Réglez une pièce, donnez-lui un nom, puis « Enregistrer la pièce ».' })); return; }
+  libList.replaceChildren(...pieces.map((pc) => el('div', { class: 'piece' },
+    el('div', { class: 'piece-name' }, el('strong', { text: pc.nom || 'Sans nom' }), el('span', { text: (byId[pc.sketch] || {}).name || '' })),
+    el('button', { type: 'button', text: 'Charger', onclick: () => applySettings(pc.etat) }),
+    el('button', { type: 'button', text: pendingDelete === pc.id ? 'Confirmer' : 'Supprimer', onclick: () => removePiece(pc.id) }))));
+}
+async function savePiece() {
+  const input = document.getElementById('nom-piece');
+  const doc = { nom: (input.value.trim() || input.placeholder).slice(0, 60), sketch: state.sketch, etat: JSON.stringify(snapshot()), cree: new Date().toISOString() };
+  try {
+    if (store) await store.add(doc);
+    else { pieces = [{ id: 'l' + Date.now(), ...doc }, ...pieces]; renderLib(); persistLocal(); }
+    input.value = '';
+    say('Pièce enregistrée');
+  } catch (e) { say('Enregistrement refusé : vous n\'avez pas le droit d\'écrire sur cette page'); }
+}
+async function removePiece(id) {
+  if (pendingDelete !== id) { pendingDelete = id; renderLib(); return; }
+  pendingDelete = null;
+  try {
+    if (store) await store.doc(id).delete();
+    else { pieces = pieces.filter((x) => x.id !== id); renderLib(); persistLocal(); }
+  } catch (e) { say('Suppression refusée'); renderLib(); }
+}
+function persistLocal() { try { localStorage.setItem(LIB, JSON.stringify(pieces)); } catch (e) { say('Stockage indisponible : la pièce sera perdue à la fermeture de la page'); } }
+function localLib() {
+  try { pieces = JSON.parse(localStorage.getItem(LIB) || '[]'); } catch (e) { pieces = []; }
+  libState = 'ready'; renderLib();
+}
+async function connect() {
+  const use = window.claude && window.claude.use;
+  if (!use) { localLib(); return; }
+  use('downloads').then((d) => { if (d) { dl = d; buildPanel(); } }, () => {});
+  const timer = setTimeout(() => { if (libState === 'loading') localLib(); }, 10000);
+  try {
+    const db = await use('db');
+    if (!db) { clearTimeout(timer); localLib(); return; }
+    store = db.collection('pieces');
+    store.orderBy('cree', 'desc').onSnapshot((snap) => {
+      clearTimeout(timer);
+      pieces = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      libState = 'ready'; renderLib();
+    }, () => { clearTimeout(timer); if (libState === 'loading') { store = null; localLib(); } });
+  } catch (e) { clearTimeout(timer); store = null; localLib(); }
 }
 
 // ---------- variations ----------
@@ -193,3 +289,4 @@ window.atelier = { render, defaultState, sketches: SKETCHES.map((s) => s.id), pa
 
 buildPanel();
 sync();
+connect();

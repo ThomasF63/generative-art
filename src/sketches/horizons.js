@@ -25,6 +25,9 @@ export default {
     { k: 'ecart', l: 'Écart entre bords', min: 0, max: 1, step: 0.01, v: 0.25 },
     { k: 'imbrication', l: 'Imbrication', min: 0, max: 1, step: 0.01, v: 0.7 },
     { k: 'bosses', l: 'Bosses', min: 0, max: 16, step: 1, v: 6 },
+    { k: 'relief', l: 'Relief des bosses', min: 0, max: 1, step: 0.01, v: 0.6 },
+    { k: 'irregularite', l: 'Irrégularité des bosses', min: 0, max: 1, step: 0.01, v: 0.5 },
+    { k: 'deformation', l: 'Déformation (rond ← → cabossé)', min: 0, max: 1, step: 0.01, v: 0 },
     { k: 'entiers', l: 'Agrégats aux limites (0 coupés, 1 entiers)', min: 0, max: 1, step: 1, v: 1 },
     { k: 'variation', l: 'Variation entre horizons', min: 0, max: 1, step: 0.05, v: 0.6 },
     { k: 'couleurs', l: 'Couleurs d\'agrégats par horizon', min: 1, max: 3, step: 1, v: 2 },
@@ -68,8 +71,10 @@ export default {
         ecart: clamp(p.ecart * (1 + 0.5 * v * g()), 0, 1),
         imbrication: clamp(p.imbrication + 0.2 * v * g(), 0, Math.max(0.9, p.imbrication)),
         bosses: r() < 0.3 * v ? 0 : Math.max(0, Math.round(p.bosses * (1 + 0.6 * v * g()))),
-        relief: clamp(0.6 + 0.3 * v * g(), 0.1, 1),
-        irregularite: clamp(0.5 + 0.4 * v * g(), 0, 1),
+        relief: clamp(p.relief + 0.3 * v * g(), 0, 1),
+        irregularite: clamp(p.irregularite + 0.4 * v * g(), 0, 1),
+        // tirage séparé : ajouter ce réglage ne déplace aucun agrégat des pièces existantes
+        deformation: clamp(p.deformation * (1 + 0.6 * v * makeRng(base + 31 * (i + 1)).range(-1, 1)), 0, 1),
       };
       const band = new Path2D(), step = 6;
       for (let u = -L / 2; u <= L / 2 + step; u += step) band.lineTo(u, line(i, u));
