@@ -31,6 +31,7 @@ Le dernier argument accepte le bloc « Réglages » copié depuis l'interface.
 | `decoupages.js` | Formes organiques en coordonnées polaires sur panneaux colorés |
 | `tissage.js` | Armures textiles (toile, sergé) définies par une règle modulo |
 | `ecailles.js` | Cercles concentriques qui se chevauchent en rangées décalées |
+| `agregats.js` | Champ de disques sans contact, à distribution de tailles réglable (repris de `ekodama-animated-backgrounds`) |
 
 ## Ajouter une esquisse
 

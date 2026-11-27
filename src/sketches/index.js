@@ -11,7 +11,8 @@ import courtepointe from './courtepointe.js';
 import decoupages from './decoupages.js';
 import tissage from './tissage.js';
 import ecailles from './ecailles.js';
+import agregats from './agregats.js';
 
 // Pour ajouter une esquisse : créer un fichier exportant { id, name, equation, params, draw } et l'ajouter ici.
-export const SKETCHES = [arches, truchet, strates, superformule, phyllotaxie, flux, harmonographe, rosace, lunaisons, courtepointe, decoupages, tissage, ecailles];
+export const SKETCHES = [arches, truchet, strates, superformule, phyllotaxie, flux, harmonographe, rosace, lunaisons, courtepointe, decoupages, tissage, ecailles, agregats];
 export const byId = Object.fromEntries(SKETCHES.map((s) => [s.id, s]));
